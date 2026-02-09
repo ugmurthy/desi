@@ -24,6 +24,16 @@ const COMMANDS: Record<string, CommandHandler> = {
   "plan:clarify": handlePlanClarify,
   "plan:list": handlePlanList,
   "plan:show": handlePlanShow,
+  "exec:start": handleExecStart,
+  "exec:resume": handleExecResume,
+  "exec:monitor": handleExecMonitor,
+  "exec:list": handleExecList,
+  "exec:show": handleExecShow,
+  "exec:steps": handleExecSteps,
+  "agents:list": handleAgentsList,
+  "artifacts:list": handleArtifactsList,
+  "artifacts:get": handleArtifactsGet,
+  "results:view": handleResultsView,
 };
 
 function exitWithError(message: string): never {
@@ -277,7 +287,7 @@ async function handlePlanClarify(args: string[]): Promise<void> {
   }
 }
 
-function formatDate(date: Date | string | undefined): string {
+function formatDate(date: Date | string | null | undefined): string {
   if (!date) return "—";
   const d = typeof date === "string" ? new Date(date) : date;
   return d.toISOString().replace("T", " ").replace(/\.\d+Z$/, "Z");
@@ -367,6 +377,480 @@ async function handlePlanShow(args: string[]): Promise<void> {
         }
       }
     }
+  } finally {
+    await client.shutdown();
+  }
+}
+
+// --- US-005: Start and resume executions ---
+
+async function handleExecStart(args: string[]): Promise<void> {
+  const { overrides, remaining } = parseConfigOverrides(args);
+  const jsonOutput = args.includes("--json");
+  const dagId = remaining[0];
+
+  if (!dagId || isFlag(dagId)) {
+    exitWithError("Usage: desicli exec start <dagId> [--json]");
+  }
+
+  const { client, config } = await createClient(overrides);
+  try {
+    const result = await client.dags.execute(dagId, {
+      provider: config.provider,
+      model: config.model,
+    });
+
+    if (jsonOutput) {
+      console.log(JSON.stringify(result, null, 2));
+      return;
+    }
+
+    console.log(`Execution started: ${result.id}`);
+    console.log(`Status: ${result.status}`);
+  } finally {
+    await client.shutdown();
+  }
+}
+
+async function handleExecResume(args: string[]): Promise<void> {
+  const { overrides, remaining } = parseConfigOverrides(args);
+  const jsonOutput = args.includes("--json");
+  const executionId = remaining[0];
+
+  if (!executionId || isFlag(executionId)) {
+    exitWithError("Usage: desicli exec resume <executionId> [--json]");
+  }
+
+  const { client } = await createClient(overrides);
+  try {
+    const result = await client.dags.resume(executionId);
+
+    if (jsonOutput) {
+      console.log(JSON.stringify(result, null, 2));
+      return;
+    }
+
+    console.log(`Execution resumed: ${result.id}`);
+    console.log(`Status: ${result.status}`);
+    if (result.retryCount > 0) {
+      console.log(`Retry count: ${result.retryCount}`);
+    }
+  } finally {
+    await client.shutdown();
+  }
+}
+
+// --- US-006: Monitor executions via streaming events ---
+
+const STATUS_GLYPHS: Record<string, string> = {
+  waiting: "○",
+  running: "⟳",
+  completed: "✓",
+  failed: "✗",
+  pending: "○",
+};
+
+function renderProgressBar(completed: number, total: number, width: number = 20): string {
+  const filled = total > 0 ? Math.round((completed / total) * width) : 0;
+  const empty = width - filled;
+  return "[" + "■".repeat(filled) + "□".repeat(empty) + "]";
+}
+
+async function handleExecMonitor(args: string[]): Promise<void> {
+  const { overrides, remaining } = parseConfigOverrides(args);
+  const rawMode = args.includes("--raw");
+  const jsonOutput = args.includes("--json");
+  const executionId = remaining[0];
+
+  if (!executionId || isFlag(executionId)) {
+    exitWithError("Usage: desicli exec monitor <executionId> [--raw] [--json]");
+  }
+
+  const { client } = await createClient(overrides);
+  try {
+    const tasks: Map<string, { label: string; status: string; duration?: string }> = new Map();
+    let totalTasks = 0;
+    let completedTasks = 0;
+    let currentWave = 0;
+    let executionCompleted = false;
+
+    const stream = client.executions.streamEvents(executionId);
+
+    for await (const event of stream) {
+      if (rawMode) {
+        console.log(JSON.stringify(event));
+        continue;
+      }
+
+      const data = event.data ?? {};
+
+      switch (event.type) {
+        case "execution:started":
+          totalTasks = data.totalTasks ?? 0;
+          console.log(`Execution ${executionId} started (${totalTasks} tasks)`);
+          break;
+
+        case "execution:wave_started":
+          currentWave = data.wave ?? currentWave + 1;
+          break;
+
+        case "execution:task_started": {
+          const taskId = data.taskId ?? data.subStepId ?? "";
+          const label = data.toolOrPromptName ?? data.description ?? taskId;
+          tasks.set(taskId, { label, status: "running" });
+          break;
+        }
+
+        case "execution:task_progress": {
+          const taskId = data.taskId ?? data.subStepId ?? "";
+          const existing = tasks.get(taskId);
+          if (existing) {
+            existing.status = "running";
+          }
+          break;
+        }
+
+        case "execution:task_completed": {
+          const taskId = data.taskId ?? data.subStepId ?? "";
+          const existing = tasks.get(taskId);
+          const durationMs = data.durationMs;
+          const duration = durationMs != null ? `${(durationMs / 1000).toFixed(1)}s` : undefined;
+          if (existing) {
+            existing.status = "completed";
+            existing.duration = duration;
+          } else {
+            const label = data.toolOrPromptName ?? data.description ?? taskId;
+            tasks.set(taskId, { label, status: "completed", duration });
+          }
+          completedTasks += 1;
+          break;
+        }
+
+        case "execution:task_failed": {
+          const taskId = data.taskId ?? data.subStepId ?? "";
+          const existing = tasks.get(taskId);
+          if (existing) {
+            existing.status = "failed";
+          } else {
+            const label = data.toolOrPromptName ?? data.description ?? taskId;
+            tasks.set(taskId, { label, status: "failed" });
+          }
+          break;
+        }
+
+        case "execution:wave_completed":
+          break;
+
+        case "execution:synthesis_started":
+          console.log("Synthesizing results...");
+          break;
+
+        case "execution:synthesis_completed":
+          break;
+
+        case "execution:completed":
+          executionCompleted = true;
+          break;
+
+        case "execution:failed":
+          console.error(`Execution failed: ${event.error?.message ?? "unknown error"}`);
+          break;
+
+        case "execution:suspended":
+          console.log(`Execution suspended: ${data.suspendedReason ?? "unknown reason"}`);
+          console.log(`Resume with: desicli exec resume ${executionId}`);
+          break;
+
+        default:
+          break;
+      }
+
+      if (!rawMode) {
+        const bar = renderProgressBar(completedTasks, totalTasks);
+        process.stdout.write(`\r${bar} ${completedTasks}/${totalTasks} tasks — Wave ${currentWave} running`);
+      }
+    }
+
+    if (!rawMode) {
+      process.stdout.write("\n");
+
+      for (const [, task] of tasks) {
+        const glyph = STATUS_GLYPHS[task.status] ?? "?";
+        const durationStr = task.duration ? ` (${task.duration})` : "";
+        console.log(`  ${glyph} ${task.label}${durationStr}`);
+      }
+    }
+
+    if (executionCompleted) {
+      const execution = await client.executions.get(executionId);
+      if (jsonOutput) {
+        console.log(JSON.stringify({ finalResult: execution.finalResult }, null, 2));
+      } else if (execution.finalResult) {
+        console.log("\nFinal Result:");
+        console.log(execution.finalResult);
+      }
+    }
+  } finally {
+    await client.shutdown();
+  }
+}
+
+// --- US-007: List and inspect executions and steps ---
+
+async function handleExecList(args: string[]): Promise<void> {
+  const { overrides } = parseConfigOverrides(args);
+  const jsonOutput = args.includes("--json");
+  const dagId = getFlagValue(args, "--dag");
+  const status = getFlagValue(args, "--status");
+  const limit = getFlagValue(args, "--limit");
+  const offset = getFlagValue(args, "--offset");
+
+  const filter: Record<string, unknown> = {};
+  if (dagId) filter.dagId = dagId;
+  if (status) filter.status = status;
+  if (limit) filter.limit = Number(limit);
+  if (offset) filter.offset = Number(offset);
+
+  const { client } = await createClient(overrides);
+  try {
+    const executions = await client.executions.list(filter as any);
+
+    if (jsonOutput) {
+      console.log(JSON.stringify(executions, null, 2));
+      return;
+    }
+
+    if (executions.length === 0) {
+      console.log("No executions found.");
+      return;
+    }
+
+    for (const exec of executions) {
+      const duration = exec.durationMs != null ? `${(exec.durationMs / 1000).toFixed(1)}s` : "—";
+      console.log(`${exec.id}  ${exec.status.padEnd(12)}  ${exec.completedTasks}/${exec.totalTasks} tasks  ${duration}  ${formatDate(exec.startedAt)}`);
+    }
+  } finally {
+    await client.shutdown();
+  }
+}
+
+async function handleExecShow(args: string[]): Promise<void> {
+  const { overrides, remaining } = parseConfigOverrides(args);
+  const jsonOutput = args.includes("--json");
+  const executionId = remaining[0];
+
+  if (!executionId || isFlag(executionId)) {
+    exitWithError("Usage: desicli exec show <executionId>");
+  }
+
+  const { client } = await createClient(overrides);
+  try {
+    const exec = await client.executions.getWithSubSteps(executionId);
+
+    if (jsonOutput) {
+      console.log(JSON.stringify(exec, null, 2));
+      return;
+    }
+
+    console.log(`ID:         ${exec.id}`);
+    console.log(`DAG:        ${exec.dagId ?? "—"}`);
+    console.log(`Status:     ${exec.status}`);
+    console.log(`Started:    ${formatDate(exec.startedAt)}`);
+    console.log(`Completed:  ${formatDate(exec.completedAt)}`);
+    const duration = exec.durationMs != null ? `${(exec.durationMs / 1000).toFixed(1)}s` : "—";
+    console.log(`Duration:   ${duration}`);
+    console.log(`Tasks:      ${exec.completedTasks}/${exec.totalTasks} completed, ${exec.failedTasks} failed, ${exec.waitingTasks} waiting`);
+
+    if (exec.suspendedReason) {
+      console.log(`Suspended:  ${exec.suspendedReason}`);
+      console.log(`Resume with: desicli exec resume ${exec.id}`);
+    }
+
+    if (exec.subSteps && exec.subSteps.length > 0) {
+      console.log(`\nSub-steps (${exec.subSteps.length}):`);
+      for (const step of exec.subSteps) {
+        const glyph = STATUS_GLYPHS[step.status] ?? "?";
+        const stepDuration = step.durationMs != null ? ` (${(step.durationMs / 1000).toFixed(1)}s)` : "";
+        const errorStr = step.error ? ` — ${step.error}` : "";
+        console.log(`  ${glyph} ${step.taskId} ${step.actionType}:${step.toolOrPromptName}${stepDuration}${errorStr}`);
+      }
+    }
+  } finally {
+    await client.shutdown();
+  }
+}
+
+async function handleExecSteps(args: string[]): Promise<void> {
+  const { overrides, remaining } = parseConfigOverrides(args);
+  const jsonOutput = args.includes("--json");
+  const executionId = remaining[0];
+
+  if (!executionId || isFlag(executionId)) {
+    exitWithError("Usage: desicli exec steps <executionId>");
+  }
+
+  const { client } = await createClient(overrides);
+  try {
+    const steps = await client.executions.getSubSteps(executionId);
+
+    if (jsonOutput) {
+      console.log(JSON.stringify(steps, null, 2));
+      return;
+    }
+
+    if (steps.length === 0) {
+      console.log("No sub-steps found.");
+      return;
+    }
+
+    for (const step of steps) {
+      const glyph = STATUS_GLYPHS[step.status] ?? "?";
+      const stepDuration = step.durationMs != null ? `(${(step.durationMs / 1000).toFixed(1)}s)` : "";
+      const deps = step.dependencies.length > 0 ? ` deps:[${step.dependencies.join(",")}]` : "";
+      const errorStr = step.error ? ` error: ${step.error}` : "";
+      console.log(`  ${glyph} ${step.taskId}  ${step.actionType}:${step.toolOrPromptName}  ${step.status}  ${stepDuration}${deps}${errorStr}`);
+    }
+  } finally {
+    await client.shutdown();
+  }
+}
+
+// --- US-008: Agents and artifacts ---
+
+async function handleAgentsList(args: string[]): Promise<void> {
+  const { overrides } = parseConfigOverrides(args);
+  const jsonOutput = args.includes("--json");
+  const name = getFlagValue(args, "--name");
+
+  const { client } = await createClient(overrides);
+  try {
+    const agents = await client.agents.list();
+
+    if (name) {
+      const agent = agents.find(
+        (a) => a.name.toLowerCase() === name.toLowerCase(),
+      );
+      if (!agent) {
+        exitWithError(`Agent not found: ${name}`);
+      }
+      if (jsonOutput) {
+        console.log(JSON.stringify(agent, null, 2));
+      } else {
+        console.log(`Name:    ${agent.name}`);
+        console.log(`Version: ${agent.version}`);
+        console.log(`Prompt:\n${agent.systemPrompt}`);
+      }
+      return;
+    }
+
+    if (jsonOutput) {
+      console.log(JSON.stringify(agents, null, 2));
+      return;
+    }
+
+    if (agents.length === 0) {
+      console.log("No agents found.");
+      return;
+    }
+
+    for (const agent of agents) {
+      console.log(`${agent.name}  v${agent.version}`);
+    }
+  } finally {
+    await client.shutdown();
+  }
+}
+
+async function handleArtifactsList(args: string[]): Promise<void> {
+  const { overrides } = parseConfigOverrides(args);
+  const jsonOutput = args.includes("--json");
+
+  const { client } = await createClient(overrides);
+  try {
+    const artifacts = await client.artifacts.list();
+
+    if (jsonOutput) {
+      console.log(JSON.stringify(artifacts, null, 2));
+      return;
+    }
+
+    if (artifacts.length === 0) {
+      console.log("No artifacts found.");
+      return;
+    }
+
+    for (const artifact of artifacts) {
+      console.log(artifact);
+    }
+  } finally {
+    await client.shutdown();
+  }
+}
+
+async function handleArtifactsGet(args: string[]): Promise<void> {
+  const { overrides, remaining } = parseConfigOverrides(args);
+  const jsonOutput = args.includes("--json");
+  const outFlag = getFlagValue(args, "--out");
+  const filename = remaining[0];
+
+  if (!filename || isFlag(filename)) {
+    exitWithError("Usage: desicli artifacts get <filename> [--out <path>]");
+  }
+
+  const { client } = await createClient(overrides);
+  try {
+    const data = await client.artifacts.get(filename);
+    const outPath = outFlag ?? path.join(process.cwd(), path.basename(filename));
+    fs.writeFileSync(outPath, data);
+
+    if (jsonOutput) {
+      console.log(JSON.stringify({ filename, savedTo: outPath, size: data.length }, null, 2));
+    } else {
+      console.log(`Saved ${filename} to ${outPath} (${data.length} bytes)`);
+    }
+  } finally {
+    await client.shutdown();
+  }
+}
+
+// --- US-009: View execution results ---
+
+async function handleResultsView(args: string[]): Promise<void> {
+  const { overrides, remaining } = parseConfigOverrides(args);
+  const jsonOutput = args.includes("--json");
+  const outFlag = getFlagValue(args, "--out");
+  const executionId = remaining[0];
+
+  if (!executionId || isFlag(executionId)) {
+    exitWithError("Usage: desicli results view <executionId> [--out <file>] [--json]");
+  }
+
+  const { client } = await createClient(overrides);
+  try {
+    const exec = await client.executions.get(executionId);
+
+    if (exec.status !== "completed") {
+      console.error(`Warning: execution status is '${exec.status}', not 'completed'.`);
+    }
+
+    const result = exec.finalResult ?? "";
+
+    if (outFlag) {
+      fs.writeFileSync(outFlag, result, "utf8");
+      if (jsonOutput) {
+        console.log(JSON.stringify({ executionId, status: exec.status, savedTo: outFlag }, null, 2));
+      } else {
+        console.log(`Result saved to ${outFlag}`);
+      }
+      return;
+    }
+
+    if (jsonOutput) {
+      console.log(JSON.stringify({ executionId, status: exec.status, finalResult: result }, null, 2));
+      return;
+    }
+
+    console.log(result);
   } finally {
     await client.shutdown();
   }

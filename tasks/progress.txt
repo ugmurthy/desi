@@ -41,3 +41,19 @@ Thread: https://ampcode.com/threads/T-019c4303-fcf7-707a-a7c4-f410f330d31a
   - CLI config parsing should prune undefined env/override values to avoid clobbering defaults.
   - Config command flags must be stripped before interpreting positional keys.
 ---
+
+## 2026-02-10 - US-005, US-006, US-007, US-008, US-009
+Thread: https://ampcode.com/threads/T-019c44b0-c8ff-72de-a40e-ba0d3ffe7dbf
+- Implemented `exec start <dagId>` using `client.dags.execute()` and `exec resume <executionId>` using `client.dags.resume()` with --json support and suspended-reason hints.
+- Implemented `exec monitor <executionId>` with streaming events, progress bar UI, status glyphs, --raw mode, auto-fetch of finalResult on completion, and --json output.
+- Implemented `exec list` with --dag, --status, --limit, --offset filters; `exec show` with sub-steps via `getWithSubSteps`; `exec steps` via `getSubSteps`. All support --json.
+- Implemented `agents list` with --name filter for single agent prompt; `artifacts list` and `artifacts get <filename>` with --out and --json support.
+- Implemented `results view <executionId>` with --out file save and --json, with warning when status is not completed.
+- Files changed: `src/cli.ts`, `tasks/prd.json`, `tasks/progress.txt`
+- **Learnings for future iterations:**
+  - `dags.execute()` starts an execution (not `executions.start`); `dags.resume()` resumes a suspended execution.
+  - `formatDate` signature needed `null` in union since SDK types use `Date | null` not `Date | undefined`.
+  - `ExecutionEvent.type` values are strings like `execution:started` matching the enum values.
+  - `Agent` type has `name`, `version`, `systemPrompt` fields.
+  - `artifacts.get()` returns a `Buffer`; write directly with `fs.writeFileSync`.
+---
