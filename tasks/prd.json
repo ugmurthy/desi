@@ -1,0 +1,168 @@
+{
+  "project": "desiCLI",
+  "branchName": "ralph/desicli-cli",
+  "description": "Bun-built, Node-compatible desiAgent CLI for planning and executing DAGs with monitoring and inspection tools.",
+  "userStories": [
+    {
+      "id": "US-001",
+      "title": "Initialize CLI configuration",
+      "description": "As a user, I want to initialize and edit CLI defaults so that repeated commands use my preferred provider/model/agent.",
+      "acceptanceCriteria": [
+        "`desicli config init` writes a default `~/.desiAgent/cli.json` if it does not exist",
+        "`desicli config get` prints fully-resolved config with precedence applied",
+        "`desicli config get <key>` prints the resolved value for the key",
+        "`desicli config set <key> <value>` updates `~/.desiAgent/cli.json`",
+        "`desicli config` commands do not read or store secret keys in the file",
+        "CLI flags override env and config values for applicable keys",
+        "Typecheck passes"
+      ],
+      "priority": 1,
+      "passes": true,
+      "notes": ""
+    },
+    {
+      "id": "US-002",
+      "title": "Initialize local database",
+      "description": "As a user, I want to initialize the local desiAgent database so that planning and execution can persist state.",
+      "acceptanceCriteria": [
+        "`desicli db init` invokes `initDB(databasePath, { force?: boolean })`",
+        "`--force` overwrites existing database file",
+        "Command reports tables/views created and agents seeded",
+        "On first run of other commands, CLI checks for database existence and prompts to initialize or auto-inits with `--init-db`",
+        "Typecheck passes"
+      ],
+      "priority": 2,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-003",
+      "title": "Create and clarify plans",
+      "description": "As a user, I want to create plans from goals and resolve clarifications so that I can generate valid DAGs.",
+      "acceptanceCriteria": [
+        "`desicli plan create` accepts `--goal`, `--file`, or stdin when no goal/file provided",
+        "`plan create` maps to `client.dags.createFromGoal({ goalText, agentName, temperature, cronSchedule, timezone, scheduleActive })`",
+        "On `clarification_required`, prints `dagId`, `clarificationQuery`, and next-step hint",
+        "`desicli plan clarify <dagId>` reads user response from `--file` or stdin",
+        "`plan clarify` maps to `client.dags.resumeFromClarification(dagId, userResponse)`",
+        "`--json` prints machine-readable response for create/clarify",
+        "Typecheck passes"
+      ],
+      "priority": 3,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-004",
+      "title": "List and inspect plans",
+      "description": "As a user, I want to list and inspect DAGs to understand their structure and status.",
+      "acceptanceCriteria": [
+        "`desicli plan list` supports `--status`, `--limit`, `--offset`",
+        "`plan list` maps to `client.dags.list({ status, limit, offset })`",
+        "`desicli plan show <dagId>` maps to `client.dags.get(dagId)`",
+        "Output includes objective, nodes, edges, status, and scheduling metadata",
+        "`--json` is supported for list/show",
+        "Typecheck passes"
+      ],
+      "priority": 4,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-005",
+      "title": "Start and resume executions",
+      "description": "As a user, I want to start and resume executions so that I can run DAGs and continue suspended workflows.",
+      "acceptanceCriteria": [
+        "`desicli exec start` starts a DAG execution using the SDK mapping from the functional spec",
+        "`desicli exec resume <executionId>` resumes a suspended execution via SDK mapping (to be confirmed if method name differs)",
+        "On suspended execution, CLI shows `suspendedReason` and suggests `desicli exec resume`",
+        "`--json` is supported for start/resume",
+        "Typecheck passes"
+      ],
+      "priority": 5,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-006",
+      "title": "Monitor executions via streaming events",
+      "description": "As a user, I want to watch execution progress in a compact UI so that I can see task status and final results in real time.",
+      "acceptanceCriteria": [
+        "`desicli exec monitor <executionId>` streams events from `client.executions.streamEvents(executionId)`",
+        "Progress UI includes a single-line progress bar, completed/total counts, and current wave",
+        "Task list shows status glyphs (waiting/running/completed/failed)",
+        "Tool and inference tasks show sub-step durations when available",
+        "`--raw` prints raw event JSON only",
+        "On `execution:completed`, CLI auto-fetches and prints `finalResult`",
+        "`--json` prints machine-readable final output",
+        "Typecheck passes"
+      ],
+      "priority": 6,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-007",
+      "title": "List and inspect executions and steps",
+      "description": "As a user, I want to list executions and inspect their sub-steps to debug or audit progress.",
+      "acceptanceCriteria": [
+        "`desicli exec list` supports `--dag`, `--status`, `--limit`, `--offset`",
+        "`exec list` maps to `client.executions.list({ dagId, status, limit, offset })`",
+        "`desicli exec show <executionId>` maps to `client.executions.getWithSubSteps(executionId)`",
+        "`desicli exec steps <executionId>` maps to `client.executions.getSubSteps(executionId)`",
+        "Output summarizes status, duration, totals, and sub-steps",
+        "`--json` supported for list/show/steps",
+        "Typecheck passes"
+      ],
+      "priority": 7,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-008",
+      "title": "List agents and artifacts, download artifacts",
+      "description": "As a user, I want to list agents and artifacts and fetch artifacts to inspect results.",
+      "acceptanceCriteria": [
+        "`desicli agents list` maps to `client.agents.list()`",
+        "`--name <name>` prints a single agent prompt",
+        "`desicli artifacts list` maps to `client.artifacts.list()`",
+        "`desicli artifacts get <filename>` maps to `client.artifacts.get(filename)` and writes to cwd (or `--out`)",
+        "`--json` supported for list/get",
+        "Typecheck passes"
+      ],
+      "priority": 8,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-009",
+      "title": "View execution results",
+      "description": "As a user, I want to view final execution results to capture outputs or save them.",
+      "acceptanceCriteria": [
+        "`desicli results view <executionId>` maps to `client.executions.get(executionId)`",
+        "Prints `finalResult` to stdout or saves with `--out <file>`",
+        "Warns if execution status is not `completed`",
+        "`--json` supported",
+        "Typecheck passes"
+      ],
+      "priority": 9,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-010",
+      "title": "Build and distribution",
+      "description": "As a maintainer, I want the CLI built with Bun and published as a Node-compatible package.",
+      "acceptanceCriteria": [
+        "`bin/desi` has a Node-compatible shebang",
+        "Build produces CommonJS and ESM outputs for npm distribution",
+        "`desiagent` remains Bun-first in dev, but published output runs in Node",
+        "README or docs mention required env vars for secrets",
+        "Typecheck passes"
+      ],
+      "priority": 10,
+      "passes": false,
+      "notes": ""
+    }
+  ]
+}

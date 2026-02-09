@@ -1,0 +1,15 @@
+{
+  "name": "desicli",
+  "version": "0.0.0",
+  "private": true,
+  "bin": {
+    "desicli": "bin/desi"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "^20.11.30",
+    "typescript": "^5.4.5"
+  }
+}
