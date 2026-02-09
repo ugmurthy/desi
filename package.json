@@ -8,6 +8,9 @@
   "scripts": {
     "typecheck": "tsc --noEmit"
   },
+  "dependencies": {
+    "@ugm/desiagent": "file:../desiAgent"
+  },
   "devDependencies": {
     "@types/node": "^20.11.30",
     "typescript": "^5.4.5"

@@ -1,6 +1,17 @@
 ## Codebase Patterns
 - Use `resolveConfig` from `src/config.ts` to apply precedence (defaults -> file -> env -> CLI overrides) and expand `~` in `databasePath`.
 
+## 2026-02-09 15:52 - US-002
+Thread: https://ampcode.com/threads/T-019c4312-5489-708d-b32e-989055eb8107
+- Added database initialization command wiring with auto-init/prompt behavior when the database file is missing.
+- Added `initDatabase` wrapper for desiAgent `initDB` to parse counts and surface failure messages.
+- Added local `@ugm/desiagent` dependency for SDK access.
+- Files changed: `src/cli.ts`, `src/db.ts`, `package.json`, `package-lock.json`, `tasks/prd.json`, `tasks/progress.txt`
+- **Learnings for future iterations:**
+  - desiAgent SDK is available locally at `../desiAgent` under package name `@ugm/desiagent`.
+  - `initDB` returns arrays for tables/views and `success`/`message` fields; counts need to be derived.
+---
+
 ## 2026-02-09 00:00 - US-001
 Thread: https://ampcode.com/threads/T-019c4303-fcf7-707a-a7c4-f410f330d31a
 - Implemented `desicli config init/get/set` with config file handling and precedence resolution.

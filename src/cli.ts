@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import fs from "node:fs";
+import path from "node:path";
 import {
   getConfigPath,
   initConfigFile,
@@ -8,26 +10,34 @@ import {
   writeConfigFile,
   type CliConfig,
 } from "./config";
+import { initDatabase } from "./db";
 
-type CommandHandler = (args: string[]) => void;
+type CommandHandler = (args: string[]) => void | Promise<void>;
 
 const COMMANDS: Record<string, CommandHandler> = {
   "config:init": handleConfigInit,
   "config:get": handleConfigGet,
   "config:set": handleConfigSet,
+  "db:init": handleDbInit,
 };
 
-function exitWithError(message: string): void {
+function exitWithError(message: string): never {
   console.error(message);
   process.exit(1);
 }
 
-function getArgValue(args: string[], flag: string): string | undefined {
-  const index = args.indexOf(flag);
-  if (index === -1) {
-    return undefined;
-  }
-  return args[index + 1];
+async function readStdin(): Promise<string> {
+  return new Promise((resolve, reject) => {
+    let data = "";
+    process.stdin.setEncoding("utf8");
+    process.stdin.on("data", (chunk) => {
+      data += chunk;
+    });
+    process.stdin.on("end", () => {
+      resolve(data.trim());
+    });
+    process.stdin.on("error", reject);
+  });
 }
 
 function parseConfigOverrides(args: string[]): { overrides: Partial<CliConfig>; remaining: string[] } {
@@ -118,7 +128,60 @@ function handleConfigSet(args: string[]): void {
   console.log(`Updated ${key} in ${getConfigPath()}`);
 }
 
-function dispatch(argv: string[]): void {
+function resolveDatabasePath(overrides: Partial<CliConfig>): string {
+  return resolveConfig(overrides).databasePath;
+}
+
+function ensureDatabaseDir(databasePath: string): void {
+  const dir = path.dirname(databasePath);
+  if (!fs.existsSync(dir)) {
+    fs.mkdirSync(dir, { recursive: true });
+  }
+}
+
+async function handleDbInit(args: string[]): Promise<void> {
+  const { overrides } = parseConfigOverrides(args);
+  const force = args.includes("--force");
+  const databasePath = resolveDatabasePath(overrides);
+  ensureDatabaseDir(databasePath);
+  const report = await initDatabase(databasePath, { force });
+  console.log(
+    `Initialized database at ${databasePath} (tables: ${report.tables}, views: ${report.views}, agents: ${report.agents})`,
+  );
+}
+
+async function ensureDatabaseInitialized(
+  argv: string[],
+  overrides: Partial<CliConfig>,
+): Promise<void> {
+  const databasePath = resolveDatabasePath(overrides);
+  if (fs.existsSync(databasePath)) {
+    return;
+  }
+
+  const autoInit = argv.includes("--init-db");
+  if (autoInit) {
+    await handleDbInit(["--database", databasePath, "--init-db"]);
+    return;
+  }
+
+  if (!process.stdin.isTTY) {
+    exitWithError(
+      `Database not found at ${databasePath}. Re-run with --init-db to initialize automatically.`,
+    );
+  }
+
+  console.log(`Database not found at ${databasePath}. Initialize now? (y/N)`);
+  const response = (await readStdin()).toLowerCase();
+  if (response === "y" || response === "yes") {
+    await handleDbInit(["--database", databasePath, "--init-db"]);
+    return;
+  }
+
+  exitWithError("Database initialization cancelled.");
+}
+
+async function dispatch(argv: string[]): Promise<void> {
   const [command, subcommand, ...rest] = argv;
   if (!command) {
     exitWithError("Usage: desicli <command>");
@@ -128,7 +191,16 @@ function dispatch(argv: string[]): void {
   if (!handler) {
     exitWithError(`Unknown command: ${command} ${subcommand ?? ""}`.trim());
   }
-  handler(rest);
+
+  if (!(command === "config" || key === "db:init")) {
+    const { overrides } = parseConfigOverrides(rest);
+    await ensureDatabaseInitialized(argv, overrides);
+  }
+
+  await handler(rest);
 }
 
-dispatch(process.argv.slice(2));
+dispatch(process.argv.slice(2)).catch((error: unknown) => {
+  const message = error instanceof Error ? error.message : String(error);
+  exitWithError(message);
+});
