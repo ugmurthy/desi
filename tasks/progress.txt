@@ -1,5 +1,6 @@
 ## Codebase Patterns
 - Use `resolveConfig` from `src/config.ts` to apply precedence (defaults -> file -> env -> CLI overrides) and expand `~` in `databasePath`.
+- DAG metadata is stored in `dag.metadata` object with keys: agentName, cronSchedule, scheduleActive, timezone, result (contains objective/nodes/edges).
 
 ## 2026-02-09 15:52 - US-002
 Thread: https://ampcode.com/threads/T-019c4312-5489-708d-b32e-989055eb8107
@@ -19,6 +20,16 @@ Thread: https://ampcode.com/threads/T-019c4312-5489-708d-b32e-989055eb8107
 - Files changed: `src/cli.ts`, `src/client.ts`, `tasks/prd.json`, `tasks/progress.txt`
 - **Learnings for future iterations:**
   - desiAgent setup must be dynamically imported in CJS builds to avoid ESM interop errors.
+---
+
+## 2026-02-10 - US-004
+Thread: https://ampcode.com/threads/T-019c44ac-6d6e-73ca-bd35-652fdc43aedf
+- Implemented `plan list` with `--status`, `--limit`, `--offset`, `--json` flags.
+- Implemented `plan show <dagId>` with `--json` flag, displaying objective, nodes, edges, status, and scheduling metadata.
+- Files changed: `src/cli.ts`, `tasks/prd.json`, `tasks/progress.txt`
+- **Learnings for future iterations:**
+  - `DAG.metadata.result` contains the DAG structure (objective, nodes, edges).
+  - Node shape varies: may have `label`/`taskId`/`id` and `description`/`task` fields.
 ---
 
 ## 2026-02-09 00:00 - US-001

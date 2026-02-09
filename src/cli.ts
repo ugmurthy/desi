@@ -22,6 +22,8 @@ const COMMANDS: Record<string, CommandHandler> = {
   "db:init": handleDbInit,
   "plan:create": handlePlanCreate,
   "plan:clarify": handlePlanClarify,
+  "plan:list": handlePlanList,
+  "plan:show": handlePlanShow,
 };
 
 function exitWithError(message: string): never {
@@ -270,6 +272,101 @@ async function handlePlanClarify(args: string[]): Promise<void> {
     }
 
     exitWithError(`DAG clarification failed with status: ${result.status}`);
+  } finally {
+    await client.shutdown();
+  }
+}
+
+function formatDate(date: Date | string | undefined): string {
+  if (!date) return "—";
+  const d = typeof date === "string" ? new Date(date) : date;
+  return d.toISOString().replace("T", " ").replace(/\.\d+Z$/, "Z");
+}
+
+async function handlePlanList(args: string[]): Promise<void> {
+  const { overrides } = parseConfigOverrides(args);
+  const jsonOutput = args.includes("--json");
+  const status = getFlagValue(args, "--status");
+  const limit = getFlagValue(args, "--limit");
+  const offset = getFlagValue(args, "--offset");
+
+  const filter: Record<string, unknown> = {};
+  if (status) filter.status = status;
+  if (limit) filter.limit = Number(limit);
+  if (offset) filter.offset = Number(offset);
+
+  const { client } = await createClient(overrides);
+  try {
+    const dags = await client.dags.list(filter as any);
+
+    if (jsonOutput) {
+      console.log(JSON.stringify(dags, null, 2));
+      return;
+    }
+
+    if (dags.length === 0) {
+      console.log("No plans found.");
+      return;
+    }
+
+    for (const dag of dags) {
+      console.log(`${dag.id}  ${dag.status.padEnd(12)}  ${dag.dagTitle || "(untitled)"}  ${formatDate(dag.createdAt)}`);
+    }
+  } finally {
+    await client.shutdown();
+  }
+}
+
+async function handlePlanShow(args: string[]): Promise<void> {
+  const { overrides, remaining } = parseConfigOverrides(args);
+  const jsonOutput = args.includes("--json");
+  const dagId = remaining[0];
+
+  if (!dagId || isFlag(dagId)) {
+    exitWithError("Usage: desicli plan show <dagId>");
+  }
+
+  const { client } = await createClient(overrides);
+  try {
+    const dag = await client.dags.get(dagId);
+
+    if (jsonOutput) {
+      console.log(JSON.stringify(dag, null, 2));
+      return;
+    }
+
+    console.log(`ID:        ${dag.id}`);
+    console.log(`Title:     ${dag.dagTitle || "(untitled)"}`);
+    console.log(`Status:    ${dag.status}`);
+    console.log(`Created:   ${formatDate(dag.createdAt)}`);
+    console.log(`Updated:   ${formatDate(dag.updatedAt)}`);
+
+    const meta = dag.metadata;
+    if (meta) {
+      if (meta.agentName) console.log(`Agent:     ${meta.agentName}`);
+      if (meta.cronSchedule) console.log(`Schedule:  ${meta.cronSchedule}`);
+      if (meta.scheduleActive != null) console.log(`Active:    ${meta.scheduleActive}`);
+      if (meta.timezone) console.log(`Timezone:  ${meta.timezone}`);
+
+      if (meta.result) {
+        const result = meta.result;
+        if (result.objective) console.log(`Objective: ${result.objective}`);
+        if (Array.isArray(result.nodes)) {
+          console.log(`Nodes (${result.nodes.length}):`);
+          for (const node of result.nodes) {
+            const label = node.label || node.taskId || node.id || "";
+            const desc = node.description || node.task || "";
+            console.log(`  - ${label}${desc ? ": " + desc : ""}`);
+          }
+        }
+        if (Array.isArray(result.edges)) {
+          console.log(`Edges (${result.edges.length}):`);
+          for (const edge of result.edges) {
+            console.log(`  ${edge.from} -> ${edge.to}${edge.condition ? " [" + edge.condition + "]" : ""}`);
+          }
+        }
+      }
+    }
   } finally {
     await client.shutdown();
   }
