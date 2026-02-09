@@ -10,6 +10,7 @@ import {
   writeConfigFile,
   type CliConfig,
 } from "./config";
+import { createClient } from "./client";
 import { initDatabase } from "./db";
 
 type CommandHandler = (args: string[]) => void | Promise<void>;
@@ -19,6 +20,8 @@ const COMMANDS: Record<string, CommandHandler> = {
   "config:get": handleConfigGet,
   "config:set": handleConfigSet,
   "db:init": handleDbInit,
+  "plan:create": handlePlanCreate,
+  "plan:clarify": handlePlanClarify,
 };
 
 function exitWithError(message: string): never {
@@ -38,6 +41,18 @@ async function readStdin(): Promise<string> {
     });
     process.stdin.on("error", reject);
   });
+}
+
+function isFlag(value: string | undefined): boolean {
+  return Boolean(value && value.startsWith("-"));
+}
+
+function getFlagValue(args: string[], flag: string): string | undefined {
+  const index = args.indexOf(flag);
+  if (index === -1) {
+    return undefined;
+  }
+  return args[index + 1];
 }
 
 function parseConfigOverrides(args: string[]): { overrides: Partial<CliConfig>; remaining: string[] } {
@@ -126,6 +141,138 @@ function handleConfigSet(args: string[]): void {
   const parsed = parseValue(typedKey, value);
   writeConfigFile({ [typedKey]: parsed });
   console.log(`Updated ${key} in ${getConfigPath()}`);
+}
+
+async function readTextSource(options: {
+  flagValue?: string;
+  stdinLabel: string;
+}): Promise<string> {
+  if (options.flagValue) {
+    if (!fs.existsSync(options.flagValue)) {
+      exitWithError(`File not found: ${options.flagValue}`);
+    }
+    const content = fs.readFileSync(options.flagValue, "utf8").trim();
+    if (!content) {
+      exitWithError(`File is empty: ${options.flagValue}`);
+    }
+    return content;
+  }
+
+  if (!process.stdin.isTTY) {
+    const content = await readStdin();
+    if (!content) {
+      exitWithError(`${options.stdinLabel} is empty.`);
+    }
+    return content;
+  }
+
+  exitWithError(
+    `${options.stdinLabel} not provided. Use --file <path> or pipe input via stdin.`,
+  );
+}
+
+async function handlePlanCreate(args: string[]): Promise<void> {
+  const { overrides } = parseConfigOverrides(args);
+  const goalFlag = getFlagValue(args, "--goal");
+  const fileFlag = getFlagValue(args, "--file");
+  const cronSchedule = getFlagValue(args, "--cron");
+  const timezone = getFlagValue(args, "--timezone");
+  const scheduleActive = getFlagValue(args, "--schedule-active");
+  const jsonOutput = args.includes("--json");
+
+  if (goalFlag && fileFlag) {
+    exitWithError("Provide only one of --goal or --file.");
+  }
+
+  let goalText = "";
+  if (goalFlag) {
+    goalText = goalFlag.trim();
+  } else {
+    goalText = await readTextSource({
+      flagValue: fileFlag,
+      stdinLabel: "Goal",
+    });
+  }
+
+  if (!goalText) {
+    exitWithError("Goal text is required.");
+  }
+
+  const { client, config } = await createClient(overrides);
+  try {
+    const result = await client.dags.createFromGoal({
+      goalText,
+      agentName: config.agent,
+      temperature: config.temperature,
+      cronSchedule: cronSchedule?.trim() || undefined,
+      timezone: timezone?.trim() || undefined,
+      scheduleActive: scheduleActive ? scheduleActive === "true" : undefined,
+    });
+
+    if (jsonOutput) {
+      console.log(JSON.stringify(result, null, 2));
+      return;
+    }
+
+    if (result.status === "clarification_required") {
+      console.log("DAG requires clarification.");
+      console.log(`dagId: ${result.dagId}`);
+      console.log(`clarificationQuery: ${result.clarificationQuery}`);
+      console.log(`Next: desicli plan clarify ${result.dagId} --file <response.txt>`);
+      return;
+    }
+
+    if (result.status === "success") {
+      console.log(`DAG created with ID: ${result.dagId}`);
+      return;
+    }
+
+    exitWithError(`DAG planning failed with status: ${result.status}`);
+  } finally {
+    await client.shutdown();
+  }
+}
+
+async function handlePlanClarify(args: string[]): Promise<void> {
+  const { overrides, remaining } = parseConfigOverrides(args);
+  const jsonOutput = args.includes("--json");
+  const dagId = remaining[0];
+  const fileFlag = getFlagValue(args, "--file");
+
+  if (!dagId || isFlag(dagId)) {
+    exitWithError("Usage: desicli plan clarify <dagId> [--file <path>] [--json]");
+  }
+
+  const userResponse = await readTextSource({
+    flagValue: fileFlag,
+    stdinLabel: "Clarification response",
+  });
+
+  const { client } = await createClient(overrides);
+  try {
+    const result = await client.dags.resumeFromClarification(dagId, userResponse);
+    if (jsonOutput) {
+      console.log(JSON.stringify(result, null, 2));
+      return;
+    }
+
+    if (result.status === "clarification_required") {
+      console.log(`DAG still requires clarification.`);
+      console.log(`dagId: ${result.dagId}`);
+      console.log(`clarificationQuery: ${result.clarificationQuery}`);
+      console.log(`Next: desicli plan clarify ${result.dagId} --file <response.txt>`);
+      return;
+    }
+
+    if (result.status === "success") {
+      console.log(`DAG updated with ID: ${result.dagId}`);
+      return;
+    }
+
+    exitWithError(`DAG clarification failed with status: ${result.status}`);
+  } finally {
+    await client.shutdown();
+  }
 }
 
 function resolveDatabasePath(overrides: Partial<CliConfig>): string {
