@@ -1,12 +1,30 @@
 {
   "name": "desicli",
-  "version": "0.0.0",
-  "private": true,
+  "version": "0.1.0",
+  "description": "CLI for planning and executing desiAgent DAGs with monitoring and inspection tools.",
+  "main": "dist/cjs/cli.js",
+  "module": "dist/esm/cli.js",
+  "types": "dist/cjs/cli.d.ts",
+  "exports": {
+    ".": {
+      "import": "./dist/esm/cli.js",
+      "require": "./dist/cjs/cli.js",
+      "types": "./dist/cjs/cli.d.ts"
+    }
+  },
   "bin": {
     "desicli": "bin/desi"
   },
+  "files": [
+    "bin/",
+    "dist/"
+  ],
   "scripts": {
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "build:cjs": "tsc -p tsconfig.cjs.json",
+    "build:esm": "tsc -p tsconfig.esm.json",
+    "build": "npm run build:cjs && npm run build:esm",
+    "prepublishOnly": "npm run build"
   },
   "dependencies": {
     "@ugm/desiagent": "file:../desiAgent"

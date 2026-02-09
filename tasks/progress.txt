@@ -57,3 +57,17 @@ Thread: https://ampcode.com/threads/T-019c44b0-c8ff-72de-a40e-ba0d3ffe7dbf
   - `Agent` type has `name`, `version`, `systemPrompt` fields.
   - `artifacts.get()` returns a `Buffer`; write directly with `fs.writeFileSync`.
 ---
+
+## 2026-02-10 - US-010
+Thread: https://ampcode.com/threads/T-019c44ba-f649-71c9-ad89-7102f2785b70
+- Set up dual CJS/ESM build with `tsconfig.cjs.json` and `tsconfig.esm.json`.
+- Updated `package.json` with `main`, `module`, `exports`, `types`, `files`, build scripts, version bump to 0.1.0, removed `private: true`.
+- Updated `bin/desi` to point to `dist/cjs/cli.js` (Node-compatible shebang already present).
+- Created `README.md` documenting all env vars, commands, common flags, config precedence, and dev workflow.
+- Cleaned up stale top-level dist files from old single-target build.
+- Files changed: `package.json`, `bin/desi`, `tsconfig.cjs.json`, `tsconfig.esm.json`, `README.md`, `tasks/prd.json`, `tasks/progress.txt`
+- **Learnings for future iterations:**
+  - Use `extends` in tsconfig variants to avoid duplication; only override `module` and `outDir`.
+  - `prepublishOnly` script ensures build runs before `npm publish`.
+  - CJS build uses `"use strict"` + require; ESM build uses `import`/`export` — both verified.
+---
