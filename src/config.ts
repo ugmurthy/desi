@@ -9,6 +9,7 @@ export type CliConfig = {
   temperature: number;
   databasePath: string;
   logLevel: string;
+  enableAliases: boolean;
 };
 
 const DEFAULT_CONFIG: CliConfig = {
@@ -18,6 +19,16 @@ const DEFAULT_CONFIG: CliConfig = {
   temperature: 0.7,
   databasePath: "~/.desiAgent/data/agent.db",
   logLevel: "info",
+  enableAliases: true,
+};
+
+const CONFIG_TEMPLATE: Omit<CliConfig, "enableAliases"> = {
+  provider: DEFAULT_CONFIG.provider,
+  model: DEFAULT_CONFIG.model,
+  agent: DEFAULT_CONFIG.agent,
+  temperature: DEFAULT_CONFIG.temperature,
+  databasePath: DEFAULT_CONFIG.databasePath,
+  logLevel: DEFAULT_CONFIG.logLevel,
 };
 
 const CONFIG_RELATIVE_PATH = path.join(".desiAgent", "cli.json");
@@ -31,6 +42,7 @@ const SUPPORTED_KEYS = new Set<keyof CliConfig>([
   "temperature",
   "databasePath",
   "logLevel",
+  "enableAliases",
 ]);
 
 type PartialConfig = Partial<CliConfig>;
@@ -79,7 +91,7 @@ export function initConfigFile(): { created: boolean; path: string } {
     return { created: false, path: CONFIG_PATH };
   }
 
-  fs.writeFileSync(CONFIG_PATH, JSON.stringify(DEFAULT_CONFIG, null, 2));
+  fs.writeFileSync(CONFIG_PATH, JSON.stringify(CONFIG_TEMPLATE, null, 2));
   return { created: true, path: CONFIG_PATH };
 }
 
@@ -134,6 +146,17 @@ export function parseValue(key: keyof CliConfig, value: string): CliConfig[keyof
       throw new Error("temperature must be a number");
     }
     return parsed;
+  }
+
+  if (key === "enableAliases") {
+    const normalized = value.trim().toLowerCase();
+    if (normalized === "true") {
+      return true;
+    }
+    if (normalized === "false") {
+      return false;
+    }
+    throw new Error("enableAliases must be true or false");
   }
 
   return value;

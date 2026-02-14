@@ -1,5 +1,5 @@
 import type { DesiAgentClient } from "@ugm/desiagent";
-import { resolveConfig, type CliConfig } from "./config";
+import { resolveConfig, type CliConfig } from "./config.js";
 
 export type ClientWithConfig = {
   client: DesiAgentClient;

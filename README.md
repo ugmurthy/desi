@@ -1,11 +1,11 @@
-# desicli
+# desi
 
 CLI for planning and executing desiAgent DAGs with monitoring and inspection tools.
 
 ## Installation
 
 ```bash
-npm install -g desicli
+bun add -g desi
 ```
 
 ## Environment Variables
@@ -18,7 +18,17 @@ The following environment variables must be set depending on your chosen provide
 | `OPENROUTER_API_KEY` | API key for OpenRouter provider |
 | `OLLAMA_BASE_URL` | Base URL for Ollama (e.g. `http://localhost:11434`) |
 
-Optional overrides (can also be set via `desicli config set`):
+Email integrations (enable `sendEmail` / `readEmail` tools):
+
+| Variable | Description |
+|---|---|
+| `SMPT_HOST` | SMTP host for email tools |
+| `SMTP_PORT` | SMTP port |
+| `SMTP_USER` | SMTP username |
+| `SMTP_PASS` | SMTP password |
+| `SMTP_FROM` | Default from address |
+
+Optional overrides (can also be set via `desi config set`):
 
 | Variable | Description | Default |
 |---|---|---|
@@ -32,49 +42,69 @@ Optional overrides (can also be set via `desicli config set`):
 ## Quick Start
 
 ```bash
+# Run from the repo (Bun replacement for `npx .`)
+bun x . db init
+
 # Initialize config and database
-desicli config init
-desicli db init
+desi config init
+desi db init
 
 # Create a plan from a goal
-desicli plan create --goal "Research the top 5 AI frameworks"
+desi plan create --goal "Research the top 5 AI frameworks"
+
+# Create and execute a plan from a goal
+desi plan exec --goal "Summarize today's tech news"
 
 # Execute a plan
-desicli exec start <dagId>
+desi exec start <dagId>
 
 # Monitor execution progress
-desicli exec monitor <executionId>
+desi exec monitor <executionId>
 
 # View results
-desicli results view <executionId>
+desi results view <executionId>
 ```
+
+Aliases: top-level aliases (for example, `desi create`, `desi exec`, `desi start`) are enabled by default. Disable with `--aliases false`.
 
 ## Commands
 
 ```
-desicli config init             Initialize default config
-desicli config get [key]        Print resolved config (or single key)
-desicli config set <key> <val>  Update config value
+desi config init             Initialize default config
+desi config get [key]        Print resolved config (or single key)
+desi config set <key> <val>  Update config value
 
-desicli db init [--force]       Initialize the local database
+desi db init [--force]       Initialize the local database
 
-desicli plan create             Create a plan (DAG) from a goal
-desicli plan clarify <dagId>    Resume a plan requiring clarification
-desicli plan list               List DAGs
-desicli plan show <dagId>       Inspect a DAG
+desi create                  Alias for plan create
+desi exec                    Alias for plan exec
+desi run                     Alias for plan run
+desi clarify <dagId>         Alias for plan clarify
 
-desicli exec start <dagId>      Execute a DAG
-desicli exec resume <execId>    Resume a suspended execution
-desicli exec monitor <execId>   Stream execution events
-desicli exec list               List executions
-desicli exec show <execId>      Inspect execution with sub-steps
-desicli exec steps <execId>     List sub-steps
+desi plan create             Create a plan (DAG) from a goal
+desi plan exec               Create and execute a plan from a goal
+desi plan run                Alias for plan exec
+desi plan clarify <dagId>    Resume a plan requiring clarification
+desi plan list               List DAGs
+desi plan show <dagId>       Inspect a DAG
 
-desicli agents list             List agents
-desicli artifacts list          List artifacts
-desicli artifacts get <file>    Download an artifact
+desi start <dagId>           Alias for exec start
+desi resume <execId>         Alias for exec resume
+desi monitor <execId>        Alias for exec monitor
+desi steps <execId>          Alias for exec steps
 
-desicli results view <execId>   Display final result
+desi exec start <dagId>      Execute a DAG
+desi exec resume <execId>    Resume a suspended execution
+desi exec monitor <execId>   Stream execution events
+desi exec list               List executions
+desi exec show <execId>      Inspect execution with sub-steps
+desi exec steps <execId>     List sub-steps
+
+desi agents list             List agents
+desi artifacts list          List artifacts
+desi artifacts get <file>    Download an artifact
+
+desi results view <execId>   Display final result
 ```
 
 ## Common Flags
@@ -85,24 +115,25 @@ desicli results view <execId>   Display final result
 - `--temperature <0-2>` — Override temperature
 - `--database <path>` — Override database path
 - `--log-level <level>` — Override log level
+- `--aliases <true|false>` — Enable or disable top-level aliases
 - `--json` — Machine-readable JSON output
 
 ## Development
 
-Built with Bun in development, published as a Node-compatible npm package.
+Built and executed with Bun (requires Bun 1.3.5).
 
 ```bash
 # Install dependencies (use Bun for development)
 bun install
 
 # Typecheck
-npm run typecheck
+bun run typecheck
 
-# Build (produces CommonJS and ESM outputs)
-npm run build
+# Build
+bun run build
 
 # Run locally
-node bin/desi <command>
+bun run bin/desi <command>
 ```
 
 ## Config Precedence

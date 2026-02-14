@@ -1,0 +1,1 @@
+Create a short tutorial to use clack (see https://www.npmjs.com/package/@clack/prompts ) i want examples of note, spinner, confirm isCancel, intro and outro. Write the tutorial to clack.md and email it to ugmurthy@gmail.com

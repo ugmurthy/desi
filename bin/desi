@@ -1,2 +1,2 @@
-#!/usr/bin/env node
-require("../dist/cjs/cli.js");
+#!/usr/bin/env bun
+import "../dist/esm/cli.js";

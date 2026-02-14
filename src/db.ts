@@ -1,4 +1,8 @@
-import { initDB } from "@ugm/desiagent";
+type InitDB = (dbPath: string, options: { force?: boolean }) => Promise<unknown>;
+async function loadInitDB(): Promise<InitDB> {
+  const mod = await import("@ugm/desiagent");
+  return mod.initDB;
+}
 
 type InitDbResult = {
   success?: boolean;
@@ -38,6 +42,7 @@ export async function initDatabase(
   databasePath: string,
   options: { force?: boolean },
 ): Promise<InitDbReport> {
+  const initDB = await loadInitDB();
   const result = (await initDB(databasePath, options)) as InitDbResult;
   if (result?.success === false) {
     throw new Error(result.message || "Failed to initialize database");

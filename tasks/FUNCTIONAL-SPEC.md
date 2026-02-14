@@ -14,9 +14,9 @@ This spec is grounded in the desiAgent SDK and example scripts in `desiAgent/exa
 
 ## CLI Name & Distribution
 
-- Package name: `desicli`.
-- Binary name: `desicli` (invoke as `desicli ...`).
-- Built with Bun, published to npmjs (CommonJS/ESM build so Node can run it).
+- Package name: `desi`.
+- Binary name: `desi` (invoke as `desi ...`).
+- Built with Bun, published to npmjs with ESM output so Node can run it.
 - Entry point: `bin/desi` with a shebang for Node compatibility.
 - `desiagent` is a Bun-first dependency and must be installed with Bun in development (publish output should be Node-compatible).
 
@@ -52,7 +52,7 @@ This spec is grounded in the desiAgent SDK and example scripts in `desiAgent/exa
 
 ### Published Usage & Secrets
 
-- `desicli` does not bundle or inject API keys; users must provide credentials at runtime.
+- `desi` does not bundle or inject API keys; users must provide credentials at runtime.
 - Use `~/.desiAgent/cli.json` for non-secret defaults (provider, model, agent, temperature, databasePath, logLevel).
 - Missing secrets like API keys must come from environment variables or prompting, never from the config file.
 
@@ -74,29 +74,29 @@ This spec is grounded in the desiAgent SDK and example scripts in `desiAgent/exa
 - On first run, the CLI should verify that `databasePath` exists.
 - If missing, it should prompt to initialize (or auto-init with `--init-db`).
 - SDK Mapping: `initDB(databasePath, { force?: boolean })` from `desiagent`.
-- Expose manual command: `desicli db init [--force]`.
+- Expose manual command: `desi db init [--force]`.
 
 ## Command Overview
 
 ```
-desicli plan create           # Create a plan (DAG) from a goal
-desicli plan clarify          # Resume a plan requiring clarification
-desicli plan list             # List DAGs
-desicli plan show             # Inspect a DAG
+desi plan create           # Create a plan (DAG) from a goal
+desi plan clarify          # Resume a plan requiring clarification
+desi plan list             # List DAGs
+desi plan show             # Inspect a DAG
 
-desicli exec start            # Execute a DAG
-desicli exec monitor          # Stream events for an execution
-desicli exec list             # List executions
-desicli exec show             # Inspect an execution and steps
-desicli exec steps            # List sub-steps for an execution
+desi exec start            # Execute a DAG
+desi exec monitor          # Stream events for an execution
+desi exec list             # List executions
+desi exec show             # Inspect an execution and steps
+desi exec steps            # List sub-steps for an execution
 
-desicli agents list           # List agents
-desicli artifacts list        # List artifacts
-desicli artifacts get         # Download artifact
+desi agents list           # List agents
+desi artifacts list        # List artifacts
+desi artifacts get         # Download artifact
 
-desicli results view          # Display final result for an execution
+desi results view          # Display final result for an execution
 
-desicli db init               # Initialize the local database
+desi db init               # Initialize the local database
 ```
 
 ### Common Flags
@@ -113,7 +113,7 @@ desicli db init               # Initialize the local database
 
 ### 1) Creating a Plan (DAG)
 
-#### `desicli plan create`
+#### `desi plan create`
 
 **Input sources**
 
@@ -142,17 +142,17 @@ desicli db init               # Initialize the local database
 **Example**
 
 ```
-desicli plan create --file goal.md
+desi plan create --file goal.md
 ```
 
-#### `desicli plan clarify`
+#### `desi plan clarify`
 
 Resumes a plan when `createFromGoal` returns `clarification_required`.
 
 **Input**
 
-- `desicli plan clarify <dagId> --file clarifications.txt`
-- `desicli plan clarify <dagId>` (read from stdin)
+- `desi plan clarify <dagId> --file clarifications.txt`
+- `desi plan clarify <dagId>` (read from stdin)
 
 **SDK Mapping**
 
@@ -160,7 +160,7 @@ Resumes a plan when `createFromGoal` returns `clarification_required`.
 
 ### 2) Monitor Execution via Events
 
-#### `desicli exec monitor <executionId>`
+#### `desi exec monitor <executionId>`
 
 Streams events and renders a visually appealing progress display.
 
@@ -194,55 +194,55 @@ Streams events and renders a visually appealing progress display.
 **Example**
 
 ```
-desicli exec monitor exec_123
+desi exec monitor exec_123
 ```
 
 ### 3) Inspecting DAGs, Executions, Execution Steps
 
-#### `desicli plan list`
+#### `desi plan list`
 
 - Filters: `--status <status>`, `--limit <n>`, `--offset <n>`
 - SDK: `client.dags.list({ status, limit, offset })`
 
-#### `desicli plan show <dagId>`
+#### `desi plan show <dagId>`
 
 - SDK: `client.dags.get(dagId)`
 - Prints objective, nodes, edges, status, scheduling metadata.
 
-#### `desicli exec list`
+#### `desi exec list`
 
 - Filters: `--dag <dagId>`, `--status <status>`, `--limit`, `--offset`
 - SDK: `client.executions.list({ dagId, status, limit, offset })`
 
-#### `desicli exec show <executionId>`
+#### `desi exec show <executionId>`
 
 - SDK: `client.executions.getWithSubSteps(executionId)`
 - Summarizes status, duration, totals, and basic sub-step listing.
 
-#### `desicli exec steps <executionId>`
+#### `desi exec steps <executionId>`
 
 - SDK: `client.executions.getSubSteps(executionId)`
 - Includes tool/inference name, dependencies, duration, status, error.
 
 ### 4) Listing Agents, Artifacts
 
-#### `desicli agents list`
+#### `desi agents list`
 
 - SDK: `client.agents.list()`
 - Optional `--name <name>` to show a single agent prompt.
 
-#### `desicli artifacts list`
+#### `desi artifacts list`
 
 - SDK: `client.artifacts.list()`
 
-#### `desicli artifacts get <filename>`
+#### `desi artifacts get <filename>`
 
 - SDK: `client.artifacts.get(filename)`
 - Writes to current directory by default.
 
 ### 5) Viewing Results
 
-#### `desicli results view <executionId>`
+#### `desi results view <executionId>`
 
 - SDK: `client.executions.get(executionId)`
 - Prints `finalResult` to stdout (or saves to `--out <file>`).
@@ -263,7 +263,7 @@ Settings are surfaced through `desi config` and can be overridden per command.
 
 ### 7) Database Initialization
 
-#### `desicli db init`
+#### `desi db init`
 
 - Creates the SQLite schema and seed data using `initDB`.
 - Flags: `--force` overwrites existing database file.
@@ -291,7 +291,7 @@ Settings are surfaced through `desi config` and can be overridden per command.
 
 - Any SDK error is rendered with a short description and optional `--debug` to show stack.
 - For `clarification_required`, commands must show `clarificationQuery` and next-step hint.
-- For `suspended` executions, show `suspendedReason` and offer `desicli exec resume` (future).
+- For `suspended` executions, show `suspendedReason` and offer `desi exec resume` (future).
 
 ## Telemetry and Logging
 
@@ -300,6 +300,6 @@ Settings are surfaced through `desi config` and can be overridden per command.
 
 ## Decisions
 
-- Binary name is `desicli`.
+- Binary name is `desi`.
 - Event schema follows `EXECUTION-EVENTS.md` only.
-- `desicli exec monitor` auto-fetches results on completion.
+- `desi exec monitor` auto-fetches results on completion.

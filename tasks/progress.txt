@@ -34,7 +34,7 @@ Thread: https://ampcode.com/threads/T-019c44ac-6d6e-73ca-bd35-652fdc43aedf
 
 ## 2026-02-09 00:00 - US-001
 Thread: https://ampcode.com/threads/T-019c4303-fcf7-707a-a7c4-f410f330d31a
-- Implemented `desicli config init/get/set` with config file handling and precedence resolution.
+- Implemented `desi config init/get/set` with config file handling and precedence resolution.
 - Added base TypeScript/Node setup and CLI entrypoint.
 - Files changed: `package.json`, `tsconfig.json`, `src/config.ts`, `src/cli.ts`, `bin/desi`, `tasks/prd.json`, `tasks/progress.txt`
 - **Learnings for future iterations:**
